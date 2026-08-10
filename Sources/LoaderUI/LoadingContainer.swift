@@ -25,7 +25,22 @@ public struct Customization {
     }
 }
 
+public typealias ErrorAlertAction = @MainActor (Error)->(title: String, action: ()->())?
+
+public struct ErrorAlertActionKey: EnvironmentKey {
+    public static let defaultValue: ErrorAlertAction? = nil
+}
+
+public extension EnvironmentValues {
+    var errorAlertAction: ErrorAlertAction? {
+        get { self[ErrorAlertActionKey.self] }
+        set { self[ErrorAlertActionKey.self] = newValue }
+    }
+}
+
 private struct LoadingContainerModifier: ViewModifier {
+    
+    @Environment(\.errorAlertAction) private var alertAction
     
     let loaders: [Loader]
     @State private var operations: [Loader.Operation.Presentation : Loader.Operation] = [:]
@@ -81,17 +96,19 @@ private struct LoadingContainerModifier: ViewModifier {
                 }
             }
         }
-        .alert(isPresented: Binding(get: {
-            fails[.modal] != nil
-        }, set: { _ in
+        .alert(isPresented: Binding(get: { fails[.modal] != nil }, set: { _ in
             fails[.modal]?.dismiss()
             fails[.modal] = nil
-        }),
-               error: fails[.modal]?.error.asLocalizedError,
-               actions: {
+        }), error: fails[.modal]?.error.asLocalizedError,
+            actions: {
             Button("OK", action: { })
-            if let retry = fails[.modal]?.retry {
-                Button("Retry", action: retry)
+            
+            if let fail = fails[.modal] {
+                if let action = alertAction?(fail.error) {
+                    Button(action.title, action: action.action)
+                } else if let retry = fail.retry {
+                    Button("Retry", action: retry)
+                }
             }
         })
         .onReceive(Publishers.MergeMany(loaders.map { $0.objectWillChange })) { _ in
