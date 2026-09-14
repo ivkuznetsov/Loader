@@ -25,16 +25,36 @@ public struct Customization {
     }
 }
 
-public typealias ErrorAlertAction = @MainActor (Error)->(title: String, action: ()->())?
-
-public struct ErrorAlertActionKey: EnvironmentKey {
-    public static let defaultValue: ErrorAlertAction? = nil
-}
-
 public extension EnvironmentValues {
+    
+    typealias ErrorAlertAction = @MainActor (Error)->(title: String, action: ()->())?
+    
+    struct ErrorAlertActionKey: EnvironmentKey {
+        public static let defaultValue: ErrorAlertAction? = nil
+    }
+    
     var errorAlertAction: ErrorAlertAction? {
         get { self[ErrorAlertActionKey.self] }
         set { self[ErrorAlertActionKey.self] = newValue }
+    }
+    
+    struct LoaderKey: EnvironmentKey {
+        public static let defaultValue = Loader()
+    }
+    
+    var loader: Loader {
+        get { self[LoaderKey.self] }
+        set { self[LoaderKey.self] = newValue }
+    }
+}
+
+private struct ImplicitLoadingContainerModifier: ViewModifier {
+    
+    @State private var loader = Loader()
+    let customization: Customization
+    
+    func body(content: Content) -> some View {
+        content.withLoading(loader, customization: customization)
     }
 }
 
@@ -115,6 +135,7 @@ private struct LoadingContainerModifier: ViewModifier {
             DispatchQueue.main.async { reload() }
         }
         .onAppear { reload() }
+        .environment(\.loader, loaders[0])
     }
 }
 
@@ -146,6 +167,10 @@ public struct LoadingContainer<Content: View>: View {
 }
 
 public extension View {
+    
+    func withLoading(customization: Customization = .init()) -> some View {
+        modifier(ImplicitLoadingContainerModifier(customization: customization))
+    }
     
     func withLoading(_ loader: Loader, customization: Customization = .init()) -> some View {
         withLoading([loader], customization: customization)
