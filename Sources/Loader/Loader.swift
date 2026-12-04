@@ -179,9 +179,11 @@ public final class Loader: ObservableObject {
             wSelf.complete(id: operation.id)
         }
         
-        let task = Task { @MainActor [operation] in
+        let progress: @Sendable (Double) -> () = { [weak operation] in operation?.update(progress: $0) }
+        
+        let task = Task { @MainActor in
             do {
-                try await action { operation.update(progress: $0) }
+                try await action(progress)
                 complete(nil)
             } catch {
                 complete(error)
